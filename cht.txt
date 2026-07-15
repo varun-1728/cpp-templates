@@ -1,0 +1,206 @@
+/*
+====================================================================
+  CONVEX HULL TRICK  +  LI CHAO TREE
+====================================================================
+  Problem it solves: you have a set of lines y = m*x + c.
+  You add lines and ask "for this x, what is the max (or min) y
+  over all lines added so far?"
+
+  Typical use: DP transitions of the form
+      dp[i] = min/max over j ( m_j * x_i + c_j )
+  where each finished j contributes a line (m_j, c_j) and each i
+  queries at some x_i.
+
+  Three tools below, pick based on your constraints:
+
+  --------------------------------------------------------------
+  | Tool            | insert order | query order | x range      |
+  --------------------------------------------------------------
+  | LiChao          | ANY          | ANY         | need bounds  |  <- default choice
+  | LineContainer   | ANY          | ANY         | unbounded    |  <- KACTL, no bounds
+  | MonotonicCHT    | sorted slope | sorted x    | unbounded    |  <- fastest, O(1) amortized
+  --------------------------------------------------------------
+
+  Rule of thumb:
+   - Just want it to work with no thinking  -> LineContainer (no coord bounds).
+   - x is an integer in a known range, huge values ok -> LiChao.
+   - Your slopes AND queries are monotonic (classic DP) -> MonotonicCHT (fastest).
+
+  OVERFLOW: m*x + c can overflow long long if |m|,|x| ~ 1e9 and both large.
+  If m*x can exceed ~9.2e18, switch products to __int128.
+====================================================================
+*/
+
+#include <bits/stdc++.h>
+using namespace std;
+typedef long long ll;
+
+
+/* ==================================================================
+   1) LI CHAO TREE  (dynamic, arbitrary insert & query order)
+   ------------------------------------------------------------------
+   - Construct with the inclusive range of x you will ever query:
+         LiChao t(-1e9, 1e9, true);   // true  = maximize
+         LiChao t(-1e9, 1e9, false);  // false = minimize
+   - add(m, c)   : insert line y = m*x + c
+   - query(x)    : best (max or min) y at x, x must be in [lo, hi]
+   - Complexity  : O(log(hi-lo)) per add and per query.
+   - Empty query returns -INF (max mode) or +INF (min mode).
+   ================================================================== */
+struct LiChao {
+    static const ll INF = 4e18;
+    struct Line { ll m = 0, c; };
+    struct Node { Line line; int lc = -1, rc = -1; };
+    vector<Node> t;
+    ll lo, hi;
+    bool mx;
+
+    LiChao(ll lo_, ll hi_, bool maximize = true) : lo(lo_), hi(hi_), mx(maximize) {
+        t.push_back({{0, mx ? -INF : INF}, -1, -1});
+    }
+    ll f(const Line& L, ll x) const { return L.m * x + L.c; }
+    bool better(ll a, ll b) const { return mx ? a > b : a < b; }
+    int make() { t.push_back({{0, mx ? -INF : INF}, -1, -1}); return (int)t.size() - 1; }
+
+    void add(ll m, ll c) { add(0, lo, hi, {m, c}); }
+    void add(int node, ll l, ll r, Line nw) {
+        ll mid = l + (r - l) / 2;
+        bool lef  = better(f(nw, l),   f(t[node].line, l));
+        bool midb = better(f(nw, mid), f(t[node].line, mid));
+        if (midb) swap(t[node].line, nw);
+        if (l == r) return;
+        if (lef != midb) {
+            if (t[node].lc == -1) t[node].lc = make();
+            add(t[node].lc, l, mid, nw);
+        } else {
+            if (t[node].rc == -1) t[node].rc = make();
+            add(t[node].rc, mid + 1, r, nw);
+        }
+    }
+    ll query(ll x) { return query(0, lo, hi, x); }
+    ll query(int node, ll l, ll r, ll x) {
+        ll res = f(t[node].line, x);
+        if (l == r) return res;
+        ll mid = l + (r - l) / 2;
+        if (x <= mid) {
+            if (t[node].lc != -1) { ll q = query(t[node].lc, l, mid, x);      res = mx ? max(res, q) : min(res, q); }
+        } else {
+            if (t[node].rc != -1) { ll q = query(t[node].rc, mid + 1, r, x);  res = mx ? max(res, q) : min(res, q); }
+        }
+        return res;
+    }
+};
+
+
+/* ==================================================================
+   2) LINE CONTAINER  (KACTL) — dynamic, no coordinate bounds
+   ------------------------------------------------------------------
+   Maximizes by default. Arbitrary insert / query order.
+   - add(m, c)  : insert line y = m*x + c
+   - query(x)   : MAX y at x
+   For MINIMUM: insert add(-m, -c) and return -query(x).
+   Complexity: O(log n) amortized per op. Handles any ll x, no bounds.
+   ================================================================== */
+struct Line {
+    mutable ll k, m, p;                 // slope, intercept, x where this line stops being best
+    bool operator<(const Line& o) const { return k < o.k; }
+    bool operator<(ll x) const { return p < x; }
+};
+struct LineContainer : multiset<Line, less<>> {
+    static const ll INF = LLONG_MAX;
+    ll fdiv(ll a, ll b) { return a / b - ((a ^ b) < 0 && a % b); } // floored div
+    bool isect(iterator x, iterator y) {
+        if (y == end()) { x->p = INF; return false; }
+        if (x->k == y->k) x->p = (x->m > y->m ? INF : -INF);
+        else x->p = fdiv(y->m - x->m, x->k - y->k);
+        return x->p >= y->p;
+    }
+    void add(ll k, ll m) {                // add line y = k*x + m
+        auto z = insert({k, m, 0}), y = z++, x = y;
+        while (isect(y, z)) z = erase(z);
+        if (x != begin() && isect(--x, y)) isect(x, y = erase(y));
+        while ((y = x) != begin() && (--x)->p >= y->p) isect(x, erase(y));
+    }
+    ll query(ll x) {                     // MAX value at x
+        assert(!empty());
+        auto l = *lower_bound(x);
+        return l.k * x + l.m;
+    }
+};
+
+
+/* ==================================================================
+   3) MONOTONIC CHT  (deque) — fastest, O(1) amortized
+   ------------------------------------------------------------------
+   Requires: lines added in monotonic slope order AND queries in
+   monotonic x order (the classic DP setting).
+   Configured below for MAX with slopes added in INCREASING order and
+   queries in INCREASING x.
+   Precondition (strict): the slope you pass to add() must be
+   non-decreasing across calls, and the x you pass to query() must be
+   non-decreasing across calls.
+   For MIN: negate everything (add(-m,-c), answer = -query(x)). NOTE this
+   flips slope order — since -m must be non-decreasing, feed the ORIGINAL
+   lines in DECREASING slope order.
+   - add(m, c) : slope arg must be non-decreasing
+   - query(x)  : x arg must be non-decreasing
+   ================================================================== */
+struct MonotonicCHT {
+    struct L { ll m, c; };
+    deque<L> dq;
+    // b (middle) is redundant given a (older) and c (newer); slopes increasing.
+    // __int128 avoids overflow in the cross-multiplication.
+    bool bad(const L& a, const L& b, const L& c) {
+        return (__int128)(c.c - a.c) * (a.m - b.m) <= (__int128)(b.c - a.c) * (a.m - c.m);
+    }
+    ll f(const L& l, ll x) { return l.m * x + l.c; }
+
+    void add(ll m, ll c) {                // MAX: slopes must be non-decreasing
+        L nw{m, c};
+        if (!dq.empty() && dq.back().m == m) {   // parallel line: keep the higher intercept
+            if (dq.back().c >= c) return;        // old back dominates everywhere -> drop new
+            dq.pop_back();                       // new dominates old parallel -> replace
+        }
+        while (dq.size() >= 2 && bad(dq[dq.size() - 2], dq.back(), nw)) dq.pop_back();
+        dq.push_back(nw);
+    }
+    ll query(ll x) {                      // MAX: x must be INCREASING
+        while (dq.size() >= 2 && f(dq[0], x) <= f(dq[1], x)) dq.pop_front();
+        return f(dq[0], x);
+    }
+};
+
+
+/* ==================================================================
+   USAGE EXAMPLES
+   ==================================================================
+
+   // ---- Li Chao (max), arbitrary order ----
+   LiChao t(-1000000000LL, 1000000000LL, true);
+   t.add(2, 3);          // y = 2x + 3
+   t.add(-1, 10);        // y = -x + 10
+   cout << t.query(4);   // max(2*4+3, -4+10) = max(11, 6) = 11
+
+   // ---- Li Chao (min) ----
+   LiChao mn(0, 1000000, false);
+   mn.add(3, 5);
+   cout << mn.query(2);
+
+   // ---- LineContainer (max, no bounds) ----
+   LineContainer lc;
+   lc.add(2, 3);
+   lc.add(-1, 10);
+   cout << lc.query(4);          // 11
+   // MIN with LineContainer: lc.add(-m, -c); answer = -lc.query(x);
+
+   // ---- Monotonic CHT (max), classic DP ----
+   MonotonicCHT cht;             // add slopes decreasing, query x increasing
+   // for each j: cht.add(m_j, c_j);
+   // for each i: dp[i] = cht.query(x_i);
+
+   ------------------------------------------------------------------
+   WHICH ONE?
+   - Not sure / lazy    -> LineContainer (max) or LiChao. Both O(log n).
+   - Big integer x, known range, min OR max easily -> LiChao.
+   - Guaranteed monotonic slopes + queries -> MonotonicCHT (constant-factor fastest).
+   ================================================================== */

@@ -1,0 +1,41 @@
+class Bridges {
+public:
+    int timer;
+    vector<int> tin, low;
+    set<pair<int, int>> bridges;
+ 
+    void dfs(int node, int parent, vector<vector<int>> &adj, vector<bool> &vis) {
+        vis[node] = true;
+        tin[node] = low[node] = timer++;
+ 
+        for (int it : adj[node]) {
+            if (it == parent) continue;
+ 
+            if (vis[it]) {
+                // Back edge
+                low[node] = min(low[node], tin[it]);
+            } else {
+                dfs(it, node, adj, vis);
+                low[node] = min(low[node], low[it]);
+ 
+                if (low[it] > tin[node]) {
+                    bridges.insert({node, it});
+                }
+            }
+        }
+    }
+ 
+    set<pair<int, int>> findBridges(int n, vector<vector<int>> &adj) {
+        timer = 0;
+        tin.assign(n + 1, -1);
+        low.assign(n + 1, -1);
+        vector<bool> vis(n + 1, false);
+ 
+        for (int i = 1; i <= n; i++) {
+            if (!vis[i])
+                dfs(i, -1, adj, vis);
+        }
+ 
+        return bridges;
+    }
+};

@@ -1,0 +1,44 @@
+//basic combination formula (use inside the solve function)
+
+vector<int> fact,invfact;
+void precalc() {
+    int n = 3e6;
+    fact.resize(n+1); invfact.resize(n+1);
+    fact[0] = 1ll;
+    for(int i=1;i<=n;i++) {
+        fact[i] = mm(fact[i-1],i);
+    }
+    invfact[n] = modinv(fact[n]);
+    for(int i=n-1;i>=0;i--) {
+        invfact[i] = mm(invfact[i+1],i+1);
+    }
+}
+int comb(int n,int r) {
+    if(n<0 || r<0 || r>n) return 0;
+    if(n==0) return 1;
+    return mm(fact[n],mm(invfact[n-r],invfact[r]));
+};
+
+//lucas theorem
+
+int lucas(int n,int r) {
+    int ans = 1ll;
+    if(n<0 || r<0 || r>n) return 0;
+    while(n>0 || r>0) {
+        ans=mm(ans,comb(n%mod,r%mod));
+        n/=mod; r/=mod;
+    }
+    return ans;
+}
+
+// dp way of combination
+// i represents r and j represents n
+vector<vector<int>> comb(61,vector<int>(61,0ll));
+for(int i=0;i<=60;i++) {
+    comb[0][i] = 1ll;
+}
+for(int i=1;i<=60;i++) {
+    for(int j=1;j<=60;j++) {
+        comb[i][j] = comb[i-1][j-1]+comb[i][j-1];
+    }
+}

@@ -1,0 +1,50 @@
+struct point {
+    int x; int y;
+};
+
+int crossproduct(point a,point b) {
+    return a.x*b.y-a.y*b.x;
+}
+
+vector<point> convexhull(vector<point> vec) {
+    int n = vec.size();
+    if(n<3) return vec;
+    point low = vec[0];
+    for(int i=1;i<n;i++) {
+        if(vec[i].y<low.y || (vec[i].y==low.y && vec[i].x<low.x)) {
+            low = vec[i];
+        }
+    }
+    sort(vec.begin(),vec.end(),[&](point a,point b) {
+        // first sort the points by angle, if equal, then sort by distance
+        int x1 = a.x-low.x; int x2 = b.x-low.x;
+        int y1 = a.y-low.y; int y2 = b.y-low.y;
+        // cross product comparision (positive -> area>0 -> anticlockwise and viceversa)
+        int res = crossproduct({x1,y1},{x2,y2});
+        if(res!=0) return res>0;
+        return (x1*x1)+(y1*y1)<(x2*x2)+(y2*y2);
+    });
+    // uncomment this part for all points in hull
+    // int idx = n-1;
+    // while(idx>=0 && crossproduct({vec[n-1].x-low.x,vec[n-1].y-low.y},{vec[idx].x-low.x,vec[idx].y-low.y})==0) idx--;
+    // reverse(vec.begin()+idx+1,vec.end());
+    vector<point> ans;
+    ans.push_back(vec[0]); ans.push_back(vec[1]);
+    for(int i=2;i<n;i++) {
+        point c = vec[i];
+        while(ans.size()>1) {
+            point p = ans[ans.size()-1];
+            point pp = ans[ans.size()-2];
+            int res = crossproduct({p.x-pp.x,p.y-pp.y},{c.x-p.x,c.y-p.y});
+            // comment res==0 case for all points in hull
+            if(res==0) {
+                ans.pop_back();
+                continue;
+            }
+            if(res<0) ans.pop_back();
+            else break;
+        }
+        ans.push_back(c);
+    }
+    return ans;
+} 

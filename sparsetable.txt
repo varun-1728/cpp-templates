@@ -1,0 +1,42 @@
+template <typename T, typename F>
+struct SparseTable {
+    int n, LOG;
+    vector<vector<T>> table;   // table[k][i] = op over [i, i + 2^k)
+    F op;
+
+    SparseTable(const vector<T>& a, F op) : op(op) {
+        n = a.size();
+        LOG = max<int>(1, (int)floor(log2(n)) + 1);
+        table.assign(LOG, vector<T>(n));
+        table[0] = a;
+        for (int k = 1; k < LOG; k++)
+            for (int i = 0; i + (1 << k) <= n; i++)
+                table[k][i] = op(table[k-1][i], table[k-1][i + (1 << (k-1))]);
+    }
+
+    // query on [l, r]  (0-indexed, inclusive)
+    T query(int l, int r) {
+        int k = 31 - __builtin_clz(r - l + 1);   // floor(log2(len))
+        return op(table[k][l], table[k][r - (1 << k) + 1]);
+    }
+};
+
+// factory so the lambda type F is deduced without needing C++17 CTAD
+template <typename T, typename F>
+SparseTable<T, F> make_sparse_table(const vector<T>& a, F op) {
+    return SparseTable<T, F>(a, op);
+}
+
+vector<int> a = {5, 2, 8, 1, 9, 3};
+
+// MIN
+SparseTable st_min(a, [](int x, int y){ return min(x, y); });
+cout << st_min.query(1, 4) << "\n";   // min of a[1..4] = 1
+
+// MAX
+SparseTable st_max(a, [](int x, int y){ return max(x, y); });
+cout << st_max.query(0, 3) << "\n";   // max of a[0..3] = 8
+
+// GCD
+SparseTable st_gcd(a, [](int x, int y){ return std::gcd(x, y); });
+cout << st_gcd.query(0, 5) << "\n";   // gcd of whole array = 1

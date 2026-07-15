@@ -1,0 +1,31 @@
+// z function
+
+void zalgo(string str) {
+    int n = str.size();
+    int i=1; int l=1; int r=1;
+    vector<int> z(n);
+    while(i<n) {
+        if(str[i]!=str[0]) {
+            z[i] = 0;
+            l++; r++; i++;
+            continue;
+        }
+        while(r<n && str[r]==str[r-l]) r++;
+        z[i] = r-l;
+        r--;
+        int j = i+1;
+        while(j<=r) {
+            if(j+z[j-l]<=r) {
+                z[j] = z[j-l];
+            }else {
+                break;
+            }
+            j++;
+        }
+        l = i = j;
+        r++;
+    }
+    for(int i=1;i<n;i++) cout<<z[i]<<" ";
+    cout<<endl;
+}
+

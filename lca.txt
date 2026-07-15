@@ -1,0 +1,50 @@
+struct LCA {
+    int n;
+    vector<int> height, euler, first, log_table;
+    vector<vector<int>> st;
+
+    LCA(vector<vector<int>> &adj, int root = 0) {
+        n = adj.size();
+        height.resize(n);
+        first.resize(n);
+        euler.reserve(2 * n);
+        dfs(adj, root, -1, 0);
+        int m = euler.size();
+        log_table.resize(m + 1);
+        log_table[1] = 0;
+        for (int i = 2; i <= m; i++) log_table[i] = log_table[i / 2] + 1;
+        int K = log_table[m];
+        st.assign(K + 1, vector<int>(m));
+        for (int i = 0; i < m; i++)
+            st[0][i] = euler[i];
+        for (int j = 1; j <= K; j++) {
+            for (int i = 0; i + (1 << j) <= m; i++) {
+                int left = st[j - 1][i];
+                int right = st[j - 1][i + (1 << (j - 1))];
+                st[j][i] = (height[left] < height[right]) ? left : right;
+            }
+        }
+    }
+
+    void dfs(vector<vector<int>> &adj, int node, int parent, int h) {
+        height[node] = h;
+        first[node] = euler.size();
+        euler.push_back(node);
+        for (int to : adj[node]) {
+            if (to != parent) {
+                dfs(adj, to, node, h + 1);
+                euler.push_back(node);
+            }
+        }
+    }
+
+    int query(int u, int v) {
+        int left = first[u];
+        int right = first[v];
+        if (left > right) swap(left, right);
+        int j = log_table[right - left + 1];
+        int res_left = st[j][left];
+        int res_right = st[j][right - (1 << j) + 1];
+        return (height[res_left] < height[res_right]) ? res_left : res_right;
+    }
+};

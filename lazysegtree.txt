@@ -1,0 +1,249 @@
+/*
+====================================================================
+  GENERIC LAZY SEGMENT TREE  (range-update + range-query)
+====================================================================
+  ONE engine. To adapt it to a new problem you ONLY edit two small
+  structs: Info (what a node stores) and Tag (a pending update).
+  The tree never changes.
+
+  You supply 4 things via those structs:
+    1. Info()                         -> the QUERY IDENTITY (merge neutral)
+                                         sum:0 , min:+INF , max:-INF ...
+    2. Info(x)                        -> a leaf built from input element x
+    3. operator+(Info,Info)           -> how to MERGE two children
+    4. Info::apply(Tag, len)          -> apply an update to a node covering
+                                         `len` elements
+       Tag::apply(Tag)                -> COMPOSE: fold an incoming update
+                                         into this pending one
+  Tag() must be the IDENTITY update (doing nothing), because push()
+  always applies the parent tag to children unconditionally.
+
+  Ranges are HALF-OPEN [l, r).  All ops are O(log n).
+
+  Interface:
+    LazySeg<Info,Tag> st(vector<ll> a);   // build from array
+    LazySeg<Info,Tag> st(n, x);           // n copies of leaf value x
+    st.apply(l, r, tag);                  // range update
+    st.query(l, r);                       // range query -> Info
+    st.findFirst(l,r,pred) / findLast     // segment-tree binary search
+====================================================================
+*/
+
+#include <bits/stdc++.h>
+using namespace std;
+typedef long long ll;
+
+template<class Info, class Tag>
+struct LazySeg {
+    int n;
+    vector<Info> info;
+    vector<Tag>  tag;
+
+    LazySeg() : n(0) {}
+    template<class T> LazySeg(const vector<T>& a) { init(a); }
+    template<class T> LazySeg(int n_, T v)        { init(vector<T>(n_, v)); }
+
+    template<class T>
+    void init(const vector<T>& a) {
+        n = (int)a.size();
+        info.assign(4 * max(1, n), Info());
+        tag.assign (4 * max(1, n), Tag());
+        function<void(int,int,int)> build = [&](int p, int l, int r) {
+            if (r - l == 1) { info[p] = Info(a[l]); return; }
+            int m = (l + r) / 2;
+            build(2*p, l, m); build(2*p+1, m, r);
+            pull(p);
+        };
+        if (n) build(1, 0, n);
+    }
+
+    void pull(int p) { info[p] = info[2*p] + info[2*p+1]; }
+    void applyTag(int p, const Tag& t, int len) { info[p].apply(t, len); tag[p].apply(t); }
+    void push(int p, int l, int m, int r) {
+        applyTag(2*p,   tag[p], m - l);
+        applyTag(2*p+1, tag[p], r - m);
+        tag[p] = Tag();
+    }
+
+    // ---- range update on [ql, qr) ----
+    void apply(int ql, int qr, const Tag& t) { if (n) apply(1, 0, n, ql, qr, t); }
+    void apply(int p, int l, int r, int ql, int qr, const Tag& t) {
+        if (qr <= l || r <= ql) return;
+        if (ql <= l && r <= qr) { applyTag(p, t, r - l); return; }
+        int m = (l + r) / 2;
+        push(p, l, m, r);
+        apply(2*p, l, m, ql, qr, t);
+        apply(2*p+1, m, r, ql, qr, t);
+        pull(p);
+    }
+
+    // ---- range query on [ql, qr) ----  (returns Info(); the identity, if range empty)
+    Info query(int ql, int qr) { return n ? query(1, 0, n, ql, qr) : Info(); }
+    Info query(int p, int l, int r, int ql, int qr) {
+        if (qr <= l || r <= ql) return Info();
+        if (ql <= l && r <= qr) return info[p];
+        int m = (l + r) / 2;
+        push(p, l, m, r);
+        return query(2*p, l, m, ql, qr) + query(2*p+1, m, r, ql, qr);
+    }
+
+    // ---- point access shortcut ----
+    Info at(int i) { return query(i, i + 1); }
+
+    // ============================================================
+    //  SEGMENT-TREE BINARY SEARCH (a.k.a. "walk")
+    //  pred(Info) must be TRUE iff the segment CONTAINS a qualifying
+    //  element (e.g. for "first value >= x": pred = seg.mx >= x).
+    //  findFirst: leftmost index in [ql,qr) that qualifies, else -1.
+    //  findLast : rightmost index in [ql,qr) that qualifies, else -1.
+    // ============================================================
+    template<class F> int findFirst(int ql, int qr, F pred) { return n ? findFirst(1,0,n,ql,qr,pred) : -1; }
+    template<class F> int findFirst(int p,int l,int r,int ql,int qr,F pred){
+        if (qr <= l || r <= ql || !pred(info[p])) return -1;
+        if (r - l == 1) return l;
+        int m = (l + r) / 2; push(p, l, m, r);
+        int res = findFirst(2*p, l, m, ql, qr, pred);
+        if (res == -1) res = findFirst(2*p+1, m, r, ql, qr, pred);
+        return res;
+    }
+    template<class F> int findLast(int ql, int qr, F pred) { return n ? findLast(1,0,n,ql,qr,pred) : -1; }
+    template<class F> int findLast(int p,int l,int r,int ql,int qr,F pred){
+        if (qr <= l || r <= ql || !pred(info[p])) return -1;
+        if (r - l == 1) return l;
+        int m = (l + r) / 2; push(p, l, m, r);
+        int res = findLast(2*p+1, m, r, ql, qr, pred);
+        if (res == -1) res = findLast(2*p, l, m, ql, qr, pred);
+        return res;
+    }
+};
+
+
+/* ================================================================
+   PRESET A — the workhorse: range ADD, query SUM/MIN/MAX together.
+   Handles ~80% of problems. Leaf value type is ll.
+     st.apply(l, r, {v});      // add v to [l,r)
+     st.query(l, r).sum/mn/mx  // aggregate over [l,r)
+   ================================================================ */
+namespace AddSumMinMax {
+    struct Tag {
+        ll add = 0;
+        void apply(const Tag& t) { add += t.add; }
+    };
+    struct Info {
+        ll sum = 0, mn = LLONG_MAX, mx = LLONG_MIN;   // Info() = merge identity
+        Info() {}
+        Info(ll v) : sum(v), mn(v), mx(v) {}
+        void apply(const Tag& t, int len) { sum += t.add * len; mn += t.add; mx += t.add; }
+        friend Info operator+(const Info& a, const Info& b) {
+            Info c; c.sum = a.sum + b.sum; c.mn = min(a.mn, b.mn); c.mx = max(a.mx, b.mx); return c;
+        }
+    };
+    // usage: LazySeg<Info,Tag> st(a);  st.apply(l,r,{v});  st.query(l,r).sum
+}
+
+
+/* ================================================================
+   PRESET B — range ASSIGN (set =), query SUM.
+   Needs a sentinel because "assign 0" differs from "no update".
+     st.apply(l, r, Tag::set(v));   // set [l,r) = v
+   ================================================================ */
+namespace AssignSum {
+    struct Tag {
+        ll val = 0; bool has = false;
+        void apply(const Tag& t) { if (t.has) { val = t.val; has = true; } }
+        static Tag set(ll v) { Tag t; t.val = v; t.has = true; return t; }
+    };
+    struct Info {
+        ll sum = 0;
+        Info() {}
+        Info(ll v) : sum(v) {}
+        void apply(const Tag& t, int len) { if (t.has) sum = t.val * (ll)len; }
+        friend Info operator+(const Info& a, const Info& b) { return Info(a.sum + b.sum); }
+    };
+    // usage: LazySeg<Info,Tag> st(a);  st.apply(l,r,Tag::set(v));  st.query(l,r).sum
+}
+
+
+/* ================================================================
+   PRESET C — the versatile one: range ASSIGN *and* range ADD in the
+   same tree, query SUM. Composition order matters: an assign wipes a
+   pending add; a later add stacks on top.
+     st.apply(l, r, Tag::set(v));   // set  [l,r) = v
+     st.apply(l, r, Tag::plus(v));  // add  v to [l,r)
+   ================================================================ */
+namespace AssignAddSum {
+    struct Tag {
+        ll setv = 0, addv = 0; bool hasSet = false;
+        void apply(const Tag& t) {
+            if (t.hasSet) { setv = t.setv; hasSet = true; addv = 0; }
+            addv += t.addv;
+        }
+        static Tag set (ll v) { Tag t; t.setv = v; t.hasSet = true; return t; }
+        static Tag plus(ll v) { Tag t; t.addv = v; return t; }
+    };
+    struct Info {
+        ll sum = 0;
+        Info() {}
+        Info(ll v) : sum(v) {}
+        void apply(const Tag& t, int len) {
+            if (t.hasSet) sum = t.setv * (ll)len;
+            sum += t.addv * (ll)len;
+        }
+        friend Info operator+(const Info& a, const Info& b) { return Info(a.sum + b.sum); }
+    };
+    // usage: st.apply(l,r,Tag::set(v)); st.apply(l,r,Tag::plus(v)); st.query(l,r).sum
+}
+
+
+/* ================================================================
+   PRESET D — range AFFINE  x -> a*x + b (mod MOD), query SUM.
+   The classic "ACL practice" tree; also covers pure add (a=1) and
+   pure multiply (b=0). Uses segment length inside apply.
+     st.apply(l, r, {a, b});   // x -> a*x + b on [l,r)
+   ================================================================ */
+namespace AffineSum {
+    const ll MOD = 998244353;
+    struct Tag {
+        ll a = 1, b = 0;                         // Tag() = identity affine
+        void apply(const Tag& t) {               // compose: apply t AFTER this
+            a = t.a % MOD * a % MOD;
+            b = (t.a * b + t.b) % MOD;
+        }
+    };
+    struct Info {
+        ll sum = 0;
+        Info() {}
+        Info(ll v) : sum(v % MOD) {}
+        void apply(const Tag& t, int len) { sum = (t.a * sum + t.b % MOD * len) % MOD; }
+        friend Info operator+(const Info& a, const Info& b) { return Info((a.sum + b.sum) % MOD); }
+    };
+    // usage: LazySeg<Info,Tag> st(a);  st.apply(l,r,{A,B});  st.query(l,r).sum
+}
+
+
+/* ================================================================
+   HOW TO CHECK / EXAMPLES
+   ================================================================
+
+   using namespace AddSumMinMax;
+   vector<ll> a = {1,2,3,4,5};
+   LazySeg<Info,Tag> st(a);
+   st.apply(1, 4, {10});                 // a = {1,12,13,14,5}
+   cout << st.query(0, 5).sum << "\n";   // 45
+   cout << st.query(0, 5).mx  << "\n";   // 14
+   cout << st.query(0, 5).mn  << "\n";   // 1
+
+   // segment-tree binary search: first index with value >= 13
+   int i = st.findFirst(0, 5, [](const Info& s){ return s.mx >= 13; });  // -> 2
+
+   ----------------------------------------------------------------
+   WRITING YOUR OWN Info/Tag — checklist:
+     [ ] Info()            returns the merge-identity (0 / +INF / -INF)
+     [ ] Info(x)           builds a single leaf from input value x
+     [ ] operator+         is associative and merges two children
+     [ ] Tag()             is the do-nothing update
+     [ ] Info::apply       correct even when the tag is the identity
+     [ ] Tag::apply        composes so that the NEWER update wins where
+                           it must (assign resets pending add, etc.)
+   If those 6 hold, range-update + range-query + binary search all work.
+   ================================================================ */

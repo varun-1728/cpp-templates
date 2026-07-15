@@ -1,0 +1,255 @@
+//point update and range query
+
+struct segtree
+{
+    int size = 1;
+    vector<int> vec;
+
+    segtree(int n) {
+        while(size<n) size*=2;
+        vec.resize(2*size-1);
+    }
+
+    void initset(vector<int> &src,int l,int r,int x) {
+        if(r-l==1) {
+            if(l>=src.size()) return;
+            vec[x] = src[l];
+            return;
+        }
+        int m = (l+r)/2;
+        initset(src,l,m,2*x+1);
+        initset(src,m,r,2*x+2);
+        vec[x] = vec[2*x+1]+vec[2*x+2];
+    }
+
+    void initset(vector<int> &src) {
+        initset(src,0,size,0);
+    }
+
+    void set(int i,int val,int x,int l,int r) {
+        if(r-l==1) {
+            vec[x] = val;
+            return;
+        }
+        int m = (l+r)/2;
+        if(i<m) {
+            set(i,val,2*x+1,l,m);
+        }else {
+            set(i,val,2*x+2,m,r);
+        }
+        vec[x] = vec[2*x+1]+vec[2*x+2];
+    }
+
+    void set(int i,int val) {
+        set(i,val,0,0,size);
+    }
+
+    int calc(int l,int r,int x,int lx,int rx) {
+        if(lx>=l && rx<=r) {
+            return vec[x];
+        }else if(lx>=r || l>=rx) {
+            return 0;
+        }
+        int m = (lx+rx)/2;
+        return calc(l,r,2*x+1,lx,m)+calc(l,r,2*x+2,m,rx);
+    }
+
+    int calc(int l,int r) {
+        return calc(l,r,0,0,size);
+    }
+};
+
+int walk(int l,int r,int lx,int rx,int x,int val) {
+    if(rx-lx==1) {
+        if(lx>=l && rx<=r) {
+            if(vec[x]<val) return 1e9;
+            return lx;
+        }
+        return 1e9;
+    }
+    int m = (lx+rx)/2;
+    if(lx>=l && rx<=r) {
+        if(vec[x]<val) return 1e9;
+        if(vec[2*x+1]>=val) return walk(l,r,lx,m,2*x+1,val);
+        return walk(l,r,m,rx,2*x+2,val);
+    }else if(lx>=r || l>=rx) {
+        return 1e9;
+    }
+    return min(walk(l,r,lx,m,2*x+1,val),walk(l,r,m,rx,2*x+2,val));
+}
+
+int walk(int l,int r,int val) {
+    return walk(l,r,0,size,0,val);
+}
+
+
+// range update and point query
+
+    struct segtree
+    {
+        int size = 1;
+        vector<int> vec;
+
+        void init(int n) {
+            while(size<n) size*=2;
+            vec.resize(2*size-1);
+        }
+
+        void set(int l,int r,int val,int x,int lx,int rx) {
+            if(lx>=l && rx<=r) {
+                vec[x] += val;
+                return;
+            }else if(lx>=r || rx<=l) {
+                return;
+            }
+            int m = (lx+rx)/2;
+            set(l,r,val,2*x+1,lx,m);
+            set(l,r,val,2*x+2,m,rx);
+        }
+
+        void set(int l,int r,int val) {
+            set(l,r,val,0,0,size);
+        }
+
+        int calc(int i,int x,int l,int r) {
+            if(r-l==1) {
+                return vec[x];
+            }
+            int m = (l+r)/2;
+            if(i<m) {
+                return vec[x]+calc(i,2*x+1,l,m);
+            }else {
+                return vec[x]+calc(i,2*x+2,m,r);
+            }
+        }
+
+        int calc(int i) {
+            return calc(i,0,0,size);
+        }
+    };
+
+false
+// range update and range query
+
+struct segtree
+{
+    int size = 1;
+    vector<int> vec;
+    vector<int> lazy;
+
+    void init(int n) {
+        while(size<n) size*=2;
+        vec.resize(2*size-1);
+        lazy.resize(2*size-1);
+    }
+
+    void propagate(int x,int lx,int rx) {
+        vec[x]+=lazy[x];
+        if(rx-lx==1) {
+            lazy[x] = 0;
+            return;
+        }
+        lazy[2*x+2] += lazy[x]; lazy[2*x+1] += lazy[x];
+        lazy[x] = 0;
+    }
+
+    int mini(int l,int r,int x,int lx,int rx) {
+        propagate(x,lx,rx);
+        if(lx>=l && rx<=r) {
+            return vec[x];
+        }else if(rx<=l || lx>=r) {
+            return LONG_LONG_MAX;
+        }
+        int m = (lx+rx)/2;
+        int lol = min(mini(l,r,2*x+1,lx,m),mini(l,r,2*x+2,m,rx));
+        return lol;
+    }
+
+    int mini(int l,int r) {
+        return mini(l,r,0,0,size);
+    }
+
+    void add(int l,int r,int val,int x,int lx,int rx) {
+        propagate(x,lx,rx);
+        if(lx>=l && rx<=r) {
+            lazy[x]+=val;
+            propagate(x,lx,rx);
+            return;
+        }else if(lx>=r || l>=rx) {
+            return;
+        }
+        int m = (lx+rx)/2;
+        add(l,r,val,2*x+1,lx,m);
+        add(l,r,val,2*x+2,m,rx);
+        vec[x] = min(vec[2*x+1],vec[2*x+2]);
+        return;
+    }
+
+    void add(int l,int r,int val) {
+        return add(l,r,val,0,0,size);
+    }
+};
+
+
+
+
+// persistent segment tree
+
+struct Node {
+    int l;int r;
+    int freq = 0;
+    Node() : l(0),r(0),freq(0) {}
+};
+
+int ptr = 0;
+Node loc[100000*20];
+
+int newNode(int val) {
+    loc[ptr].freq = val;
+    return ptr++;
+}
+
+int newNode(int l,int r) {
+    loc[ptr].l = l;
+    loc[ptr].r = r;
+    loc[ptr].freq = loc[l].freq+loc[r].freq;
+    return ptr++;
+}
+
+int build(int l,int r) {
+    if(r-l==1) return newNode(0);
+    int m = (l+r)/2;
+    return newNode(build(l,m),build(m,r));
+}
+
+int update(int p,int idx,int l,int r) {
+    if(r-l==1) return newNode(loc[p].freq+1);
+    int m = (l+r)/2;
+    if(idx<m) {
+        return newNode(update(loc[p].l,idx,l,m),loc[p].r);
+    }else {
+        return newNode(loc[p].l,update(loc[p].r,idx,m,r));
+    }
+}
+
+int query(int p,int l,int r,int lx,int rx) {
+    if(lx>=l && rx<=r) {
+        return loc[p].freq;
+    }else if(l>=rx || lx>=r) {
+        return 0ll;
+    }
+    int m = (lx+rx)/2;
+    return query(loc[p].l,l,r,lx,m)+query(loc[p].r,l,r,m,rx);
+}
+
+int kth(int a,int b,int l,int r,int k) {
+    if(r-l==1) return l;
+    int m = (l+r)/2;
+    int x = loc[loc[b].l].freq-loc[loc[a].l].freq;
+    if(x>=k) {
+        return kth(loc[a].l,loc[b].l,l,m,k);
+    }else {
+        return kth(loc[a].r,loc[b].r,m,r,k-x);
+    }
+}
+

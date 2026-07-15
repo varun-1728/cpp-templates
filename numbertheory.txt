@@ -1,0 +1,427 @@
+//basic prime factorization O(root N):
+
+map<int,int> primeFactorize(int n) {
+    map<int,int> mp;
+    while(n%2==0) {mp[2]++; n/=2;}
+    for(int i=3;i*i<=n;i+=2){while(n%i==0){mp[i]++; n/=i;}}
+    if(n>1) mp[n]++;
+    return mp;
+}
+
+//basic sqrt:
+
+int root(int n) {
+    if(n==0 || n==1) return n;
+    int low=1,high=n,ans=1;
+    while(low<=high) {
+        int mid = low+(high-low)/2;
+        if(mid<=(n/mid)) {
+            ans=mid;
+            low=mid+1;
+        }else {
+            high=mid-1;
+        }
+    }
+    return ans;
+}
+
+
+//sieve of eratosthenes O(NloglogN):
+
+vector<int> primes;
+void sieve() {
+    int n = 1e7;
+    vector<int> check(n+1,1);
+    for(int i=2;i*i<=n;i++) {
+        if(check[i]) {
+            for(int j=i*i;j<=n;j+=i) {
+                check[j]=0;
+            }
+        }
+    }
+    for(int i=2;i<=n;i++) {
+        if(check[i]) primes.push_back(i);
+    }
+}
+
+
+//sieve of eratosthenes prime factors:
+
+vector<int> primes;
+vector<vector<int>> factors;
+void sieve() {
+    int n = 1e7;
+    factors.resize(n+1);
+    vector<int> check(n+1,1);
+    for(int i=2;i<=n;i++) {
+        if(check[i]) {
+            factors[i].push_back(i);
+            for(int j=2*i;j<=n;j+=i) {
+                factors[i].push_back(i);
+                check[j]=0;
+            }
+        }
+    }
+    for(int i=2;i<=n;i++) {
+        if(check[i]) primes.push_back(i);
+    }
+}
+
+
+//sieve of eratosthenes prime factorization:
+
+vector<int> spf;
+void sieve() {
+    int n = 1e7;
+    spf.resize(n+1);
+    iota(spf.begin(),spf.end(),0);
+    vector<int> check(n+1,1);
+    for(int i=2;i*i<=n;i++) {
+        if(check[i]) {
+            for(int j=i*i;j<=n;j+=i) {
+                if(check[j]) {
+                    spf[j]=i;
+                    check[j]=0;
+                }
+            }
+        }
+    }
+}
+
+// sum of all factors 
+int fastexp(int base, int exp) {int res = 1;while(exp) {if(exp & 1) {res*=base;}base*=base;exp >>= 1;}return res;}
+int factorsum(int i) {
+    map<int,int> mp;
+    int t = i;
+    while(t!=1) {
+        mp[factors[t]]++;
+        t/=factors[t];
+    }
+    int sum = 1;
+    for(auto pr : mp) {
+        sum*=(fastexp(pr.first,pr.second+1)-1)/(pr.first-1);
+    }
+    return sum;
+}
+
+
+//modular arithmetic:
+
+int ma(int a, int b) {return (a+b) % mod;}
+int ms(int a, int b) {return (a-b + mod) % mod;}
+int mm(int a, int b) {return (a*b) % mod;}
+int modexp(int base, int exp) {int res = 1;base = (base % mod + mod) % mod;while(exp) {if(exp & 1) {res = mm(res, base);}base = mm(base, base);exp >>= 1;}return res;}
+int modinv(int x) {return modexp(x,mod-2);}
+
+int ma(int a, int b) {return (((a % mod + mod) % mod) + ((b % mod + mod) % mod)) % mod;}
+int ms(int a, int b) {return (((a % mod + mod) % mod) - ((b % mod + mod) % mod) + mod) % mod;}
+int mm(int a, int b) {return (((a % mod + mod) % mod) * ((b % mod + mod) % mod)) % mod;}
+int modexp(int base, int exp) {int res = 1;base = (base % mod + mod) % mod;while(exp) {if(exp & 1) {res = mm(res, base);}base = mm(base, base);exp >>= 1;}return res;}
+int modinv(int x) {return modexp(x,mod-2);}
+
+//modular arithmetic for int 
+inline int mm(int a, int b) {int64_t x = (int64_t(a) % mod + mod) % mod;int64_t y = (int64_t(b) % mod + mod) % mod;return int((x * y) % mod);}
+inline int ma(int a, int b) {int64_t x = (int64_t(a) % mod + mod) % mod;int64_t y = (int64_t(b) % mod + mod) % mod;return int((x + y) % mod);}
+inline int ms(int a, int b) {int64_t x = (int64_t(a) % mod + mod) % mod;int64_t y = (int64_t(b) % mod + mod) % mod;return int((x - y + mod) % mod);}
+int modexp(int base,int exp) {int64_t res = 1ll;while(exp) {if(exp&1) {res = mm(res,base);}base = mm(base,base);exp>>=1;}return int(res);}
+int modinv(int x) {return modexp(x,mod-2);}
+
+//simple fast exponent
+int fastexp(int base, int exp) {int res = 1;while(exp) {if(exp & 1) {res*=base;}base*=base;exp >>= 1;}return res;}
+
+//extended euclidean
+int extgcd(int a, int b, int& x, int& y) {
+    if (b == 0) {
+        x = 1;
+        y = 0;
+        return a;
+    }
+    int x1, y1;
+    int d = extgcd(b, a % b, x1, y1);
+    x = y1;
+    y = x1 - y1 * (a / b);
+    return d;
+}
+
+//matrix multiplication
+struct Mat {
+    int K;
+    vector<vector<int>> a;
+    Mat(int K_=0): K(K_), a(K_, vector<int>(K_, 0)) {}
+    static Mat identity(int K) {
+        Mat I(K);
+        for (int i=0;i<K;++i) I.a[i][i] = 1;
+        return I;
+    }
+};
+
+Mat mul(const Mat &A, const Mat &B) {
+    int K = A.K;
+    Mat C(K);
+    for (int i=0;i<K;++i) {
+        for (int k=0;k<K;++k) {
+            if (!A.a[i][k]) continue;
+            __int128 aik = A.a[i][k];
+            for (int j=0;j<K;++j) {
+                if (!B.a[k][j]) continue;
+                __int128 t = aik * B.a[k][j] + C.a[i][j];
+                C.a[i][j] = (int)(t % mod);
+            }
+        }
+    }
+    return C;
+}
+
+Mat matPow(Mat base, int exp) {
+    int K = base.K;
+    Mat res = Mat::identity(K);
+    while (exp) {
+        if (exp & 1) res = mul(res, base);
+        base = mul(base, base);
+        exp >>= 1;
+    }
+    return res;
+}
+
+int det_mod(const Mat &M) {
+    int n = M.K;
+    Mat A = M;
+    int det = 1;
+    for (int i = 0; i < n; ++i) {
+        int pivot = -1;
+        for (int r = i; r < n; ++r) if (A.a[r][i] != 0) { pivot = r; break; }
+        if (pivot == -1) return 0;
+        if (pivot != i) { swap(A.a[pivot], A.a[i]); det = (mod - det) % mod; }
+        int pivval = A.a[i][i];
+        det = (int)((__int128)det * pivval % mod);
+        int inv_piv = modinv(pivval);
+        for (int r = i + 1; r < n; ++r) {
+            if (A.a[r][i] == 0) continue;
+            int factor = mm(A.a[r][i], inv_piv);
+            for (int c = i; c < n; ++c) {
+                A.a[r][c] = ms(A.a[r][c], mm(factor, A.a[i][c]));
+            }
+        }
+    }
+    return (int)((det % mod + mod) % mod);
+}
+
+bool invert(Mat A, Mat &inv) {
+    int n = A.K;
+    inv = Mat::identity(n);
+    for (int i = 0; i < n; ++i) {
+        int pivot = -1;
+        for (int r = i; r < n; ++r) if (A.a[r][i] != 0) { pivot = r; break; }
+        if (pivot == -1) return false;
+        if (pivot != i) { swap(A.a[pivot], A.a[i]); swap(inv.a[pivot], inv.a[i]); }
+        int piv = A.a[i][i];
+        int inv_piv = modinv(piv);
+        for (int c = 0; c < n; ++c) {
+            A.a[i][c] = mm(A.a[i][c], inv_piv);
+            inv.a[i][c] = mm(inv.a[i][c], inv_piv);
+        }
+        for (int r = 0; r < n; ++r) if (r != i) {
+            int factor = A.a[r][i];
+            if (factor == 0) continue;
+            for (int c = 0; c < n; ++c) {
+                A.a[r][c] = ms(A.a[r][c], mm(factor, A.a[i][c]));
+                inv.a[r][c] = ms(inv.a[r][c], mm(factor, inv.a[i][c]));
+            }
+        }
+    }
+    return true;
+}
+
+
+//pisano period
+
+int pisano_period(int k) {
+    int a = 0, b = 1;
+    int period = 0;
+    while (true) {
+        int c = (a + b) % k;
+        a = b;
+        b = c;
+        period++;
+        if (a == 0 && b == 1) return period;
+    }
+}
+
+// sum of digits of numbers from 1 to n
+
+int f(int n) {
+    return ((n*(n+1))/2);
+}
+
+int idk = n;
+string lol = to_string(idk);
+string p = "";
+reverse(lol.begin(),lol.end());
+int sumoftens = 0;
+for(int i=0;i<lol.size();i++) {
+    char ch = lol[i];
+    int x = ch-'0';
+    ans+=(x)*sumoftens;
+    ans+=(f(x-1))*fastexp(10ll,i);
+    if(i) ans+=(x)*(stoll(p)+1);
+    p = (char)(x+'0')+p;
+    sumoftens = (sumoftens*10)+(45*fastexp(10ll,i));
+}
+ans+=(lol[0]-'0');
+
+
+// mobius function
+
+vector<int> mobius;
+vector<int> primes;
+void precalc() {
+    // f(n) = summation d | n , mu(d)*g(n/d)
+    // f(n) = summation d 1 to inf, mu(d)*g(n*d);
+    int n = 1e6+10;
+    vector<int> check(n+1,1);
+    for(int i=2;i*i<=n;i++) {
+        if(check[i]) {
+            for(int j=i*i;j<=n;j+=i) {
+                check[j]=0;
+            }
+        }
+    }
+    for(int i=2;i<=n;i++) {
+        if(check[i]) primes.push_back(i);
+    }
+    mobius.resize(n+1,1);
+    for(int i : primes) {
+        for(int j=i*i;j<=n;j+=i*i) mobius[j] = 0;
+        for(int j=i;j<=n;j+=i) mobius[j]*=-1;
+    }
+}
+
+
+// a inverse mod b (gcd(a,b)=1)
+
+int modInverse(int a, int b) {
+    if(__gcd(a,b)!=1) return -1;
+    a = (a%b+b)%b;
+    int b0 = b, x0 = 0, x1 = 1;
+    if (b == 1) return 0;
+    while (a > 1) {
+        int q = a / b;
+        int t = b;
+        b = a % b, a = t;
+        t = x0;
+        x0 = x1 - q * x0;
+        x1 = t;
+    }
+    if (x1 < 0) x1 += b0;
+    return x1;
+}
+
+
+// string to number mod
+
+int nod(int n) {
+    if(n==0) return 0;
+    return (to_string(n)).size();
+}
+
+int transform(string a,int mod) {
+    int one = 0ll;
+    for(char ch : a) {
+        int x = ch-'0';
+        one*=10ll; one+=x;
+        if(nod(one)==16) {
+            one%=mod;
+        }
+    }
+    return one;
+}
+
+// matrix expo (another one)
+
+struct Matrix {
+    int r, c;
+    vector<vector<int>> a;
+
+    Matrix(int rows = 0, int cols = 0, int val = 0) : r(rows), c(cols) {
+        a.assign(r, vector<int>(c, val));
+    }
+
+    static Matrix identity(int n) {
+        Matrix res(n, n);
+        for (int i = 0; i < n; i++) res.a[i][i] = 1;
+        return res;
+    }
+
+    Matrix operator+(const Matrix& other) const {
+        Matrix res(r, c);
+        for (int i = 0; i < r; i++)
+            for (int j = 0; j < c; j++)
+                res.a[i][j] = (a[i][j] + other.a[i][j]) % mod;
+        return res;
+    }
+
+    Matrix operator-(const Matrix& other) const {
+        Matrix res(r, c);
+        for (int i = 0; i < r; i++)
+            for (int j = 0; j < c; j++)
+                res.a[i][j] = (a[i][j] - other.a[i][j] + mod) % mod;
+        return res;
+    }
+
+    Matrix operator*(const Matrix& other) const {
+        Matrix res(r, other.c);
+        for (int i = 0; i < r; i++) {
+            for (int k = 0; k < c; k++) {
+                if (a[i][k] == 0) continue; // Optimization
+                for (int j = 0; j < other.c; j++) {
+                    if(other.a[k][j] == 0) continue;
+                    int prod = (a[i][k] * other.a[k][j]) % mod;
+                    res.a[i][j] = (res.a[i][j] + prod) % mod;
+                }
+            }
+        }
+        return res;
+    }
+};
+
+Matrix matPow(Matrix a, int b) {
+    Matrix res = Matrix::identity(a.r);
+    while (b > 0) {
+        if (b & 1) res = res * a;
+        a = a * a;
+        b >>= 1;
+    }
+    return res;
+}
+
+//comparing an inequality
+
+bool comp(int a,int b,int c,bool equal) {
+    if(equal) {
+        //basically tells whether a*b>=c
+        if(a>c/b) return true;
+        if(c%b==0 && a==c/b) return true;
+        return false; 
+    }else {
+        //tells whether a*b>c
+        return a>c/b;
+    }
+}
+
+//maximum set bit
+
+int msb(int n) {
+    return (63 - __builtin_clzll(n));   
+}
+
+int lsbval(int n) {
+    return n & -n;
+}
+
+mt19937_64 rng(chrono::steady_clock::now().time_since_epoch().count());
+
+for(int mask = (1<<n)-1;mask>=0;mask--) {
+    for(int submask = mask;submask>0;submask = (submask-1)&mask) {
+        dp[mask] = max(dp[mask],dp[mask^submask]+cost[submask]);
+    }
+}
