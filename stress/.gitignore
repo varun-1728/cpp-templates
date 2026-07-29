@@ -1,0 +1,10 @@
+# compiled binaries
+gen
+brute
+sol
+checker
+# scratch files from a run
+in.txt
+out.txt
+exp.txt
+msg.txt

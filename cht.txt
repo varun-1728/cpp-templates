@@ -26,6 +26,14 @@
    - x is an integer in a known range, huge values ok -> LiChao.
    - Your slopes AND queries are monotonic (classic DP) -> MonotonicCHT (fastest).
 
+  Two extra families are added lower in this file:
+   - Section 4 : REAL / double-valued x (x = double).  -> LineContainerD,
+     plus how to make LiChao / MonotonicCHT use doubles.
+   - Section 5 : TWO-PARAMETER query  x = a/b  (rational), integer-EXACT,
+     no floating point, no division. This is the "weighted average /
+     max dot product  m*a + c*b" family (e.g. pick the line/point that
+     maximizes T*t + P*p). -> LiChaoDot  and  MonotonicCHT::query2.
+
   OVERFLOW: m*x + c can overflow long long if |m|,|x| ~ 1e9 and both large.
   If m*x can exceed ~9.2e18, switch products to __int128.
 ====================================================================
@@ -33,7 +41,10 @@
 
 #include <bits/stdc++.h>
 using namespace std;
-typedef long long ll;
+#define int long long
+// NOTE: with `#define int long long` your entry point must be `signed main()`
+// (plain `int main` would expand to `long long main`). The define must stay
+// AFTER the #include, as it is here.
 
 
 /* ==================================================================
@@ -42,32 +53,47 @@ typedef long long ll;
    - Construct with the inclusive range of x you will ever query:
          LiChao t(-1e9, 1e9, true);   // true  = maximize
          LiChao t(-1e9, 1e9, false);  // false = minimize
-   - add(m, c)   : insert line y = m*x + c
-   - query(x)    : best (max or min) y at x, x must be in [lo, hi]
-   - Complexity  : O(log(hi-lo)) per add and per query.
-   - Empty query returns -INF (max mode) or +INF (min mode).
+   - add(m, c[, id]) : insert line y = m*x + c, optionally tagged with an id
+   - query(x)        : best (max or min) VALUE y at x, x must be in [lo, hi]
+   - queryId(x)      : id of the line that WINS at x (smallest id on ties)
+   - Complexity      : O(log(hi-lo)) per add and per query.
+   - Empty query returns -INF (max mode) / +INF (min mode); queryId -> -1.
+
+   Getting the WINNING LINE (not just its value): pass an id to add(), then
+   call queryId(x). The tie rule below is "best value, then smallest id".
+   This is a valid total order at every x, so Li Chao keeps the min-id line
+   even when several lines tie (they can only tie at a single x each -- x is
+   finite/bounded here -- so the min-id line's winning region stays one
+   contiguous piece, which is exactly what Li Chao needs). If you only want
+   values, ignore the id argument and use query() as before.
    ================================================================== */
 struct LiChao {
-    static const ll INF = 4e18;
-    struct Line { ll m = 0, c; };
+    static const int INF = 4e18;
+    struct Line { int m = 0, c; int id = -1; };        // id tags which line this is (-1 = empty/sentinel)
     struct Node { Line line; int lc = -1, rc = -1; };
     vector<Node> t;
-    ll lo, hi;
+    int lo, hi;
     bool mx;
 
-    LiChao(ll lo_, ll hi_, bool maximize = true) : lo(lo_), hi(hi_), mx(maximize) {
-        t.push_back({{0, mx ? -INF : INF}, -1, -1});
+    LiChao(int lo_, int hi_, bool maximize = true) : lo(lo_), hi(hi_), mx(maximize) {
+        t.push_back({{0, mx ? -INF : INF, -1}, -1, -1});
     }
-    ll f(const Line& L, ll x) const { return L.m * x + L.c; }
-    bool better(ll a, ll b) const { return mx ? a > b : a < b; }
-    int make() { t.push_back({{0, mx ? -INF : INF}, -1, -1}); return (int)t.size() - 1; }
+    int f(const Line& L, int x) const { return L.m * x + L.c; }
+    // total order at a fixed x: better value wins; on a TIE, smaller id wins.
+    bool better(const Line& p, const Line& q, int x) const {
+        int a = f(p, x), b = f(q, x);
+        if (a != b) return mx ? a > b : a < b;
+        return p.id < q.id;
+    }
+    int make() { t.push_back({{0, mx ? -INF : INF, -1}, -1, -1}); return (int)t.size() - 1; }
 
-    void add(ll m, ll c) { add(0, lo, hi, {m, c}); }
-    void add(int node, ll l, ll r, Line nw) {
-        ll mid = l + (r - l) / 2;
-        bool lef  = better(f(nw, l),   f(t[node].line, l));
-        bool midb = better(f(nw, mid), f(t[node].line, mid));
-        if (midb) swap(t[node].line, nw);
+    // id defaults to -1 -> old add(m,c) calls still work for value-only use.
+    void add(int m, int c, int id = -1) { add(0, lo, hi, {m, c, id}); }
+    void add(int node, int l, int r, Line nw) {
+        int mid = l + (r - l) / 2;
+        bool lef  = better(nw, t[node].line, l);       // is the new line better at the left end?
+        bool midb = better(nw, t[node].line, mid);     // ... and at the midpoint?
+        if (midb) swap(t[node].line, nw);              // keep the mid-winner here, push the loser down
         if (l == r) return;
         if (lef != midb) {
             if (t[node].lc == -1) t[node].lc = make();
@@ -77,18 +103,19 @@ struct LiChao {
             add(t[node].rc, mid + 1, r, nw);
         }
     }
-    ll query(ll x) { return query(0, lo, hi, x); }
-    ll query(int node, ll l, ll r, ll x) {
-        ll res = f(t[node].line, x);
-        if (l == r) return res;
-        ll mid = l + (r - l) / 2;
-        if (x <= mid) {
-            if (t[node].lc != -1) { ll q = query(t[node].lc, l, mid, x);      res = mx ? max(res, q) : min(res, q); }
-        } else {
-            if (t[node].rc != -1) { ll q = query(t[node].rc, mid + 1, r, x);  res = mx ? max(res, q) : min(res, q); }
+    // walk root->leaf, keeping the best line seen on the path
+    Line best(int x) const { return best(0, lo, hi, x); }
+    Line best(int node, int l, int r, int x) const {
+        Line b = t[node].line;
+        if (l != r) {
+            int mid = l + (r - l) / 2;
+            if (x <= mid) { if (t[node].lc != -1) { Line q = best(t[node].lc, l, mid, x);     if (better(q, b, x)) b = q; } }
+            else          { if (t[node].rc != -1) { Line q = best(t[node].rc, mid + 1, r, x); if (better(q, b, x)) b = q; } }
         }
-        return res;
+        return b;
     }
+    int query(int x)   { return f(best(x), x); }       // best VALUE at x
+    int queryId(int x) { return best(x).id; }          // WHICH line wins at x (min id on ties)
 };
 
 
@@ -99,29 +126,29 @@ struct LiChao {
    - add(m, c)  : insert line y = m*x + c
    - query(x)   : MAX y at x
    For MINIMUM: insert add(-m, -c) and return -query(x).
-   Complexity: O(log n) amortized per op. Handles any ll x, no bounds.
+   Complexity: O(log n) amortized per op. Handles any int x, no bounds.
    ================================================================== */
 struct Line {
-    mutable ll k, m, p;                 // slope, intercept, x where this line stops being best
+    mutable int k, m, p;                 // slope, intercept, x where this line stops being best
     bool operator<(const Line& o) const { return k < o.k; }
-    bool operator<(ll x) const { return p < x; }
+    bool operator<(int x) const { return p < x; }
 };
 struct LineContainer : multiset<Line, less<>> {
-    static const ll INF = LLONG_MAX;
-    ll fdiv(ll a, ll b) { return a / b - ((a ^ b) < 0 && a % b); } // floored div
+    static const int INF = LLONG_MAX;
+    int fdiv(int a, int b) { return a / b - ((a ^ b) < 0 && a % b); } // floored div
     bool isect(iterator x, iterator y) {
         if (y == end()) { x->p = INF; return false; }
         if (x->k == y->k) x->p = (x->m > y->m ? INF : -INF);
         else x->p = fdiv(y->m - x->m, x->k - y->k);
         return x->p >= y->p;
     }
-    void add(ll k, ll m) {                // add line y = k*x + m
+    void add(int k, int m) {                // add line y = k*x + m
         auto z = insert({k, m, 0}), y = z++, x = y;
         while (isect(y, z)) z = erase(z);
         if (x != begin() && isect(--x, y)) isect(x, y = erase(y));
         while ((y = x) != begin() && (--x)->p >= y->p) isect(x, erase(y));
     }
-    ll query(ll x) {                     // MAX value at x
+    int query(int x) {                     // MAX value at x
         assert(!empty());
         auto l = *lower_bound(x);
         return l.k * x + l.m;
@@ -146,16 +173,17 @@ struct LineContainer : multiset<Line, less<>> {
    - query(x)  : x arg must be non-decreasing
    ================================================================== */
 struct MonotonicCHT {
-    struct L { ll m, c; };
+    struct L { int m, c; };
     deque<L> dq;
     // b (middle) is redundant given a (older) and c (newer); slopes increasing.
     // __int128 avoids overflow in the cross-multiplication.
     bool bad(const L& a, const L& b, const L& c) {
         return (__int128)(c.c - a.c) * (a.m - b.m) <= (__int128)(b.c - a.c) * (a.m - c.m);
     }
-    ll f(const L& l, ll x) { return l.m * x + l.c; }
+    int f(const L& l, int x) { return l.m * x + l.c; }
+    int f2(const L& l, int a, int b) { return l.m * a + l.c * b; }   // = b * f(l, a/b)
 
-    void add(ll m, ll c) {                // MAX: slopes must be non-decreasing
+    void add(int m, int c) {                // MAX: slopes must be non-decreasing
         L nw{m, c};
         if (!dq.empty() && dq.back().m == m) {   // parallel line: keep the higher intercept
             if (dq.back().c >= c) return;        // old back dominates everywhere -> drop new
@@ -164,10 +192,165 @@ struct MonotonicCHT {
         while (dq.size() >= 2 && bad(dq[dq.size() - 2], dq.back(), nw)) dq.pop_back();
         dq.push_back(nw);
     }
-    ll query(ll x) {                      // MAX: x must be INCREASING
+    int query(int x) {                      // MAX: x must be INCREASING
         while (dq.size() >= 2 && f(dq[0], x) <= f(dq[1], x)) dq.pop_front();
         return f(dq[0], x);
     }
+    // MAX of (m*a + c*b) at rational x = a/b, with b > 0. Integer-exact, no division.
+    // Same monotonic rule: feed queries with a/b NON-DECREASING (sort by a*b' vs a'*b).
+    // Returns b * (real max of m*x+c); the argmax line is the same, only the value is scaled.
+    int query2(int a, int b) {
+        while (dq.size() >= 2 && f2(dq[0], a, b) <= f2(dq[1], a, b)) dq.pop_front();
+        return f2(dq[0], a, b);
+    }
+};
+
+
+/* ==================================================================
+   4) REAL / DOUBLE-VALUED x
+   ------------------------------------------------------------------
+   When x (and/or slopes/intercepts) are real numbers:
+   - LineContainerD below: KACTL LineContainer retyped to double. MAX,
+     no bounds, arbitrary order. For MIN: add(-k,-m), answer = -query(x).
+   - LiChao with doubles: keep the x DOMAIN discrete (query only at known
+     real points) by coordinate-compressing them into indices; a Li Chao
+     over a continuous double range needs an eps and is finicky -> prefer
+     LineContainerD.
+   - MonotonicCHT with doubles: change L::m,c and x to double, and in bad()
+     replace the __int128 cross-mult with plain double:  (c.c-a.c)*(a.m-b.m)
+     <= (b.c-a.c)*(a.m-c.m).  Precision: fine for ~1e6 magnitudes.
+   NOTE: doubles cost precision. If x is really a fraction (like T/P),
+   DON'T use doubles -> use Section 5 (integer-exact).
+   ================================================================== */
+struct LineD {
+    mutable double k, m, p;
+    bool operator<(const LineD& o) const { return k < o.k; }
+    bool operator<(double x) const { return p < x; }
+};
+struct LineContainerD : multiset<LineD, less<>> {
+    const double INF = 1 / .0;
+    bool isect(iterator x, iterator y) {
+        if (y == end()) { x->p = INF; return false; }
+        if (x->k == y->k) x->p = (x->m > y->m ? INF : -INF);
+        else x->p = (y->m - x->m) / (x->k - y->k);
+        return x->p >= y->p;
+    }
+    void add(double k, double m) {
+        auto z = insert({k, m, 0}), y = z++, x = y;
+        while (isect(y, z)) z = erase(z);
+        if (x != begin() && isect(--x, y)) isect(x, y = erase(y));
+        while ((y = x) != begin() && (--x)->p >= y->p) isect(x, erase(y));
+    }
+    double query(double x) { assert(!empty()); auto l = *lower_bound(x); return l.k * x + l.m; }
+};
+
+
+/* ==================================================================
+   5) TWO-PARAMETER QUERY  x = a/b  (rational, INTEGER-EXACT)
+   ------------------------------------------------------------------
+   The "weighted average / max dot product" family:
+       given lines (m, c), for a query (a, b) find the line maximizing
+              m*a + c*b            (b >= 0)
+   This is just the CHT at x = a/b, value scaled by b: m*a + c*b =
+   b*(m*(a/b) + c). NEVER form the fraction as a double -> compare the
+   INTEGER m*a + c*b directly. b = 0 is NOT "x = infinity", it means
+   "maximize the slope m".
+
+   Example (the reason this section exists): dishes (t,p), person (T,P),
+   score = (T*t + P*p)/(T+P). Denominator is constant per person, so just
+   maximize the integer numerator T*t + P*p -> line (m=t, c=p), query (T,P).
+
+   Two tools:
+   (a) LiChaoDot  : arbitrary insert AND arbitrary query order, min OR max.
+                    OFFLINE (needs all query directions up front to compress).
+   (b) MonotonicCHT::query2 (above) : if slopes monotonic AND queries can be
+                    sorted by a/b -> O(1) amortized, no compression needed.
+
+   WHICH line wins (the dish problem's real question): add(m, c, id), then
+   queryId(a,b) returns the id (smallest id on ties). query(a,b) still
+   returns the VALUE m*a+c*b. Tie rule = (best value, then smaller id),
+   a valid total order, so Li Chao keeps the min-id line even on >2-way
+   (collinear) ties. add()/query() without id still work for value-only use.
+
+   b == 0 (x = +-inf) is handled directly: it means "extremize the slope m"
+   (a>0 -> +inf, a<0 -> -inf), answered from the tracked max/min-slope line
+   with its own min-id -- NOT through the tree. (Reason: a dominated line
+   parallel to the winner ties at BOTH +inf and -inf, a non-contiguous
+   winning region that would fool the tree. This only matters if you query
+   both a +inf AND a -inf direction; never happens with one-sided weights
+   like T,P >= 0, but the code below is robust either way.) Only (0,0) is
+   illegal. b > 0 goes through the tree, where x is finite and exact.
+   ================================================================== */
+struct LiChaoDot {
+    struct Line { int m = 0, c = 0, id = -1; };       // id tags which line (-1 = none)
+    vector<int> A, B; int C = 0; bool mx = true;      // A[i]/B[i] = i-th compressed direction, sorted
+    vector<Line> tr; vector<char> has;
+    int hM = LLONG_MIN, lM = LLONG_MAX, hMid = -1, lMid = -1;  // max/min slope + their min id (for b==0)
+
+    int val(const Line& L, int i) { return L.m * A[i] + L.c * B[i]; }
+    // total order at direction i: better value wins; on a TIE, smaller id wins.
+    bool better(const Line& p, const Line& q, int i) {
+        int a = val(p, i), b = val(q, i);
+        if (a != b) return mx ? a > b : a < b;
+        return p.id < q.id;
+    }
+    static void redu(int& a, int& b) {                 // reduce (a,b) to lowest terms, keep b >= 0
+        int g = __gcd(a < 0 ? -a : a, b < 0 ? -b : b);
+        if (g) { a /= g; b /= g; } if (b < 0) { a = -a; b = -b; }
+    }
+    // order directions by x = a/b ascending. b == 0 is +inf (a>0) or -inf (a<0),
+    // handled by sign so the ordering is valid even with negative slopes / b==0.
+    static bool cmpDir(const pair<int,int>& x, const pair<int,int>& y) {
+        if (x.second == 0 && y.second == 0) return x.first < y.first;   // -inf < +inf
+        if (x.second == 0) return x.first < 0;                          // x is +-inf
+        if (y.second == 0) return y.first > 0;
+        return (__int128)x.first * y.second < (__int128)y.first * x.second;
+    }
+    // Pass EVERY query direction (a,b) (b>=0, not (0,0)) once, before adding lines.
+    void init(vector<pair<int,int>> dirs, bool maximize = true) {
+        mx = maximize;
+        for (auto& d : dirs) redu(d.first, d.second);
+        sort(dirs.begin(), dirs.end(), cmpDir);
+        dirs.erase(unique(dirs.begin(), dirs.end()), dirs.end());
+        C = (int)dirs.size(); A.resize(C); B.resize(C);
+        for (int i = 0; i < C; i++) { A[i] = dirs[i].first; B[i] = dirs[i].second; }
+        tr.assign((C ? 4 * C : 1), Line{}); has.assign((C ? 4 * C : 1), 0);
+    }
+    // id defaults to -1 -> add(m,c) still works for value-only use.
+    void add(int m, int c, int id = -1) {
+        if (m > hM || (m == hM && id < hMid)) { hM = m; hMid = id; }   // track slope extremes for b==0
+        if (m < lM || (m == lM && id < lMid)) { lM = m; lMid = id; }
+        if (C) add(1, 0, C - 1, {m, c, id});
+    }
+    void add(int nd, int l, int r, Line nw) {
+        if (!has[nd]) { tr[nd] = nw; has[nd] = 1; return; }
+        int mid = (l + r) / 2;
+        bool lef = better(nw, tr[nd], l), md = better(nw, tr[nd], mid);
+        if (md) swap(tr[nd], nw);
+        if (l == r) return;
+        if (lef != md) add(2*nd, l, mid, nw); else add(2*nd+1, mid+1, r, nw);
+    }
+    int idx(int a, int b) {                            // compressed index of direction (a,b)
+        redu(a, b); int lo = 0, hi = C - 1;
+        while (lo <= hi) { int m = (lo + hi) / 2;
+            if (A[m] == a && B[m] == b) return m;
+            if (cmpDir({A[m], B[m]}, {a, b})) lo = m + 1; else hi = m - 1; }
+        return -1;
+    }
+    // winning line at direction (a,b). b==0 (x=+-inf) answered from slope extremes.
+    Line best(int a, int b) {
+        if (b == 0) { bool wantMax = mx ? (a > 0) : (a < 0);           // extremize slope m
+                      return wantMax ? Line{hM, 0, hMid} : Line{lM, 0, lMid}; }
+        int i = idx(a, b), nd = 1, l = 0, r = C - 1; bool hb = false; Line be{};
+        while (true) {
+            if (has[nd] && (!hb || better(tr[nd], be, i))) { be = tr[nd]; hb = true; }
+            if (l == r) break; int m = (l + r) / 2;
+            if (i <= m) { nd = 2*nd; r = m; } else { nd = 2*nd+1; l = m+1; }
+        }
+        return be;
+    }
+    int query(int a, int b)   { Line L = best(a, b); return L.m * a + L.c * b; }  // best VALUE at (a,b)
+    int queryId(int a, int b) { return best(a, b).id; }                          // WHICH line wins (min id)
 };
 
 
@@ -180,6 +363,13 @@ struct MonotonicCHT {
    t.add(2, 3);          // y = 2x + 3
    t.add(-1, 10);        // y = -x + 10
    cout << t.query(4);   // max(2*4+3, -4+10) = max(11, 6) = 11
+
+   // ---- Li Chao returning WHICH line wins (pass ids) ----
+   LiChao ti(-1000000000LL, 1000000000LL, true);
+   ti.add(2, 3, 1);      // line id 1
+   ti.add(-1, 10, 2);    // line id 2
+   cout << ti.query(4);    // 11   (value)
+   cout << ti.queryId(4);  // 1    (id of the winning line, smallest id on ties)
 
    // ---- Li Chao (min) ----
    LiChao mn(0, 1000000, false);
@@ -194,13 +384,42 @@ struct MonotonicCHT {
    // MIN with LineContainer: lc.add(-m, -c); answer = -lc.query(x);
 
    // ---- Monotonic CHT (max), classic DP ----
-   MonotonicCHT cht;             // add slopes decreasing, query x increasing
+   MonotonicCHT cht;             // add slopes non-decreasing, query x increasing
    // for each j: cht.add(m_j, c_j);
    // for each i: dp[i] = cht.query(x_i);
+
+   // ---- LineContainerD (real-valued x) ----
+   LineContainerD lcd;
+   lcd.add(2.5, 3.0);
+   cout << lcd.query(4.2);       // max over lines at x=4.2
+
+   // ---- LiChaoDot: max of m*a + c*b  (rational x = a/b, integer-exact) ----
+   vector<pair<int,int>> dirs = {{2,4},{1,2},{3,1}};   // all query (a,b), b>=0, given up front
+   LiChaoDot ld; ld.init(dirs, true);                // true = maximize
+   ld.add(1, 1);                                     // line (m,c)=(1,1)
+   ld.add(0, 5);
+   cout << ld.query(3, 1);       // max(1*3+1*1, 0*3+5*1) = max(4,5) = 5
+   // (2,4) and (1,2) share ratio 1/2 -> compressed together automatically.
+
+   // ---- LiChaoDot returning WHICH line wins (the dish problem) ----
+   vector<pair<int,int>> D = {{3,1}};
+   LiChaoDot g; g.init(D, true);
+   g.add(1, 1, 1);               // dish 1: line (m,c)=(1,1)
+   g.add(0, 5, 2);               // dish 2
+   cout << g.query(3, 1);        // 5   (best value)
+   cout << g.queryId(3, 1);      // 2   (which dish wins, smallest id on ties)
+
+   // ---- MonotonicCHT::query2: same thing when slopes+directions are monotonic ----
+   // add slopes non-decreasing; feed (a,b) with a/b non-decreasing:
+   // ans = cht.query2(a, b);    // = b * (max of m*(a/b)+c); argmax line is exact
 
    ------------------------------------------------------------------
    WHICH ONE?
    - Not sure / lazy    -> LineContainer (max) or LiChao. Both O(log n).
    - Big integer x, known range, min OR max easily -> LiChao.
-   - Guaranteed monotonic slopes + queries -> MonotonicCHT (constant-factor fastest).
+   - Guaranteed monotonic slopes + queries -> MonotonicCHT (fastest).
+   - x is REAL / double -> LineContainerD (Section 4).
+   - Query is "maximize m*a + c*b" / weighted average / x = a/b fraction
+     -> LiChaoDot (any order) or MonotonicCHT::query2 (monotonic). Both
+        INTEGER-EXACT: no doubles, no precision issues (Section 5).
    ================================================================== */

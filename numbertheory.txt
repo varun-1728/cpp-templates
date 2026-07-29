@@ -425,3 +425,35 @@ for(int mask = (1<<n)-1;mask>=0;mask--) {
         dp[mask] = max(dp[mask],dp[mask^submask]+cost[submask]);
     }
 }
+
+bool reconstruct_fraction(long long x, long long m, long long &a, long long &b) {
+    long long r0 = m, r1 = x;
+    long long t0 = 0, t1 = 1;
+    long long limit = sqrt(m); // Or sqrt(m / 2) for strict uniqueness guarantee
+
+    while (r1 > limit) {
+        long long q = r0 / r1;
+        
+        long long r2 = r0 - q * r1;
+        long long t2 = t0 - q * t1;
+        
+        r0 = r1; r1 = r2;
+        t0 = t1; t1 = t2;
+    }
+
+    a = r1;
+    b = t1;
+
+    // Ensure the denominator is positive
+    if (b < 0) {
+        a = -a;
+        b = -b;
+    }
+
+    // Verify if the reconstructed fraction is within the valid bounds
+    if (abs(a) <= limit && abs(b) <= limit) {
+        return true; 
+    }
+    
+    return false; // No such fraction exists within the bounds
+}
